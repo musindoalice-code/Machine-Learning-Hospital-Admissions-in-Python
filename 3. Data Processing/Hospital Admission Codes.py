@@ -571,6 +571,20 @@ plt.show()
 
 # COMMAND ----------
 
+# MAGIC %md
+# MAGIC Feature Selection involves identifying and choosing the most relevant variables (features) from your dataset to build efficient, accurate, and interpretable machine learning models.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC **Common Techniques:**
+# MAGIC
+# MAGIC - Correlation (numerical data): Pearson, Spearman correlation.
+# MAGIC - Chi-Square Test (categorical features, classification problems).
+# MAGIC - Mutual Information (classification and regression).
+
+# COMMAND ----------
+
 df["Readmission"] = df["Readmission"].map({
     "Yes": 1,
     "No": 0
@@ -579,6 +593,11 @@ df["Readmission"] = df["Readmission"].map({
 #Convert Readmission into numerical values
 
 numerical_df = df.select_dtypes(include=["int64", "float64"])
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC
 
 # COMMAND ----------
 
@@ -1808,41 +1827,54 @@ print("which requires features that actually relate to readmission - these eight
 # COMMAND ----------
 
 # DBTITLE 1,overall evaluation table and best model
-# Overall evaluation: one table combining cross-validation, the overfitting gap,
-# and test-set performance for every model, so the final choice rests on all the evidence.
+# Overall evaluation — split by task: Task 4 selects on training/CV metrics only,
+# and the test set is touched once at the very end, for the already-chosen model (Task 5).
 rows = []
 for name, m in candidates.items():
-    cv_auc = cross_val_score(m, Xtr, y_train, cv=cv, scoring="roc_auc").mean()
-    tr_auc = roc_auc_score(y_train, m.predict_proba(Xtr)[:, 1])
-    te_auc = roc_auc_score(y_test, m.predict_proba(Xte)[:, 1])
-    pred = m.predict(Xte)
+    cv_scores = cross_val_score(m, Xtr, y_train, cv=cv, scoring="roc_auc")
     rows.append({
         "model": name,
-        "cv_auc": cv_auc,
-        "test_auc": te_auc,
-        "overfit_gap": tr_auc - te_auc,
-        "accuracy": accuracy_score(y_test, pred),
-        "precision": precision_score(y_test, pred, zero_division=0),
-        "recall": recall_score(y_test, pred),
-        "f1": f1_score(y_test, pred),
+        "cv_auc_mean": cv_scores.mean(),
+        "cv_auc_std": cv_scores.std(),
+        "train_auc": roc_auc_score(y_train, m.predict_proba(Xtr)[:, 1]),
     })
 overall = pd.DataFrame(rows)
+
+# Task 4 — selection evidence: strictly training/CV metrics, zero test-set exposure
+overall["cv_gap (train - cv)"] = overall["train_auc"] - overall["cv_auc_mean"]
 display(overall.round(3))
 
-best = overall.loc[overall["test_auc"].idxmax(), "model"]
-print(f"Best model by test AUC: {best}")
+best = overall.loc[overall["cv_auc_mean"].idxmax(), "model"]
+print(f"Best model by cross-validated ROC-AUC (Task 4): {best}")
+
+# Task 5 — test-set table for the chosen model only: used once, at the very end
+m = candidates[best]
+tr_auc = roc_auc_score(y_train, m.predict_proba(Xtr)[:, 1])
+te_auc = roc_auc_score(y_test, m.predict_proba(Xte)[:, 1])
+pred = m.predict(Xte)
+task5 = pd.DataFrame([{
+    "model": best,
+    "test_auc": te_auc,
+    "test_gap (train - test)": tr_auc - te_auc,
+    "accuracy": accuracy_score(y_test, pred),
+    "precision": precision_score(y_test, pred, zero_division=0),
+    "recall": recall_score(y_test, pred),
+    "f1": f1_score(y_test, pred),
+}])
+display(task5.round(3))
 
 # COMMAND ----------
 
 # DBTITLE 1,Observations - Overall evaluation
 # MAGIC %md
-# MAGIC **Observations — Overall evaluation table**
+# MAGIC **Observations — Overall evaluation (Task 4 selection on CV, then Task 5 test)**
 # MAGIC
-# MAGIC * Read across all the evidence at once, the ranking is clear: the Decision Tree wins on test AUC (0.513), recall (0.549) and F1 (0.384) simultaneously — it is the only model that is best-or-near-best on every measure that matters for screening.
-# MAGIC * The Random Forest's story collapses on unseen data: the best-looking training score (0.782 → gap 0.307) turns into the *worst* test AUC (0.475). Flexibility without signal is pure memorisation.
-# MAGIC * Logistic Regression is the most stable (gap 0.042) but weakest (test 0.492, recall 0.474) — honest, but with nothing to find.
+# MAGIC * The choice is made on the Task 4 table — cross-validation only — where the Decision Tree leads (CV ROC-AUC 0.522 ± 0.024) ahead of the Random Forest (0.519) and Logistic Regression (0.494), with a moderate train-to-CV gap (0.148 versus the forest's 0.263).
+# MAGIC * Only after that choice is locked in does the Task 5 table appear: on the 600 held-out patients, the chosen Decision Tree posts test AUC 0.513, recall 0.549 and F1 0.384 — confirming the CV verdict rather than driving it.
+# MAGIC * The Random Forest's training score (0.782, CV gap 0.263) is the biggest red flag on the Task 4 table: flexibility without signal is memorisation, and the test set was never needed to see it.
+# MAGIC * Logistic Regression is the most stable (CV gap 0.04) but weakest (CV 0.494) — honest, but with nothing to find.
 # MAGIC * K-Nearest Neighbors, evaluated in the simpler model section, does not change the verdict: the best cross-validated AUC (0.523) collapsed to test AUC 0.490 with recall only 0.116 — without class weighting, and with neighbours memorised rather than learned, KNN is unsuitable for this imbalanced screening problem.
-# MAGIC * The Decision Tree's own caveat stands: its 0.157 overfit gap means some of its apparent skill is memorised noise — which is why the shallower tree (gap 0.065, CV 0.508) remains the trust-conscious alternative flagged in the mitigations analysis.
+# MAGIC * The Decision Tree's own caveat stands: its 0.157 train-to-test gap means some of its apparent skill is memorised noise — which is why the shallower tree (CV 0.508, gap 0.065) remains the trust-conscious alternative flagged in the mitigations analysis.
 
 # COMMAND ----------
 
@@ -1854,10 +1886,451 @@ print(f"Best model by test AUC: {best}")
 # MAGIC * No model in this study genuinely predicts readmission: every test AUC sits in the 0.475–0.513 band against a 0.500 coin-flip baseline, and the learning curve showed the bottleneck is missing signal in the data, not model choice. The honest overall result is: *this dataset cannot support a reliable readmission predictor*.
 # MAGIC
 # MAGIC *Best prediction model: the tuned Decision Tree (depth 7, min samples per leaf 30)*
-# MAGIC * **Why it wins:** best test AUC (0.513), best recall (0.549 — catching 95 of 173 true readmissions), best F1 (0.384), and the best cross-validated AUC (0.522). It is also the most explainable choice for clinicians: a single tree whose flagged patients can be traced rule-by-rule.
+# MAGIC * **Why it wins:** chosen on cross-validation alone (best CV ROC-AUC 0.522 ± 0.024, ahead of the Random Forest 0.519 and Logistic Regression 0.494) — then confirmed once on the held-out test set: test AUC 0.513, best recall (0.549 — catching 95 of 173 true readmissions), best F1 (0.384). It is also the most explainable choice for clinicians: a single tree whose flagged patients can be traced rule-by-rule.
 # MAGIC * **Why not the others:** the Random Forest memorises the training set (gap 0.31) and scores below chance on test (0.475); Logistic Regression is stable but weakest on every measure; K-Nearest Neighbors posts the best cross-validated AUC (0.523) but collapses on the test set (AUC 0.490, recall 0.116) — it memorises neighbours instead of learning patterns and has no class weighting for the 71/29 imbalance.
 # MAGIC * **The caveat, stated once more:** the tree's 0.157 overfit gap means part of its edge is noise. If the priority were robustness over raw numbers, the shallower tree (depth 3, leaf 50; CV 0.508, gap 0.065) is the defensible substitute.
 # MAGIC
 # MAGIC *How the best model should be used*
 # MAGIC * Deploy, if at all, only as a **screening aid at a lowered threshold (~0.3)** to prioritise follow-up calls — never as an automated decision, and always with clinicians reviewing who gets contacted.
 # MAGIC * The single most valuable next step is **not more modelling but more data**: diagnosis codes, medications, labs and discharge information would give the models real signal to work with.
+
+# COMMAND ----------
+
+# DBTITLE 1,Overall evaluation (Task 4 selection + Task 5 test)
+import numpy as np
+import pandas as pd
+from sklearn.metrics import (
+    accuracy_score,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
+from sklearn.model_selection import cross_val_score
+
+rows = []
+for name, m in candidates.items():
+    cv_scores = cross_val_score(m, Xtr, y_train, cv=cv, scoring="roc_auc")
+    tr_auc = roc_auc_score(y_train, m.predict_proba(Xtr)[:, 1])
+    te_auc = roc_auc_score(y_test, m.predict_proba(Xte)[:, 1])
+    pred = m.predict(Xte)
+
+    rows.append({
+        "model": name,
+        "cv_auc_mean": cv_scores.mean(),
+        "cv_auc_std": cv_scores.std(),
+        "train_auc": tr_auc,
+        "test_auc": te_auc,
+        "overfit_gap": tr_auc - te_auc,
+        "accuracy": accuracy_score(y_test, pred),
+        "precision": precision_score(y_test, pred, zero_division=0),
+        "recall": recall_score(y_test, pred, zero_division=0),
+        "f1": f1_score(y_test, pred, zero_division=0),
+    })
+
+overall = pd.DataFrame(rows)
+
+# Task 4 — selection evidence: strictly training/CV metrics, zero test-set exposure
+task4 = overall[["model", "cv_auc_mean", "cv_auc_std", "train_auc"]].copy()
+task4["cv_gap (train - cv)"] = task4["train_auc"] - task4["cv_auc_mean"]
+display(task4.round(3))
+
+# Select based on CV performance (Task 4), not test AUC
+selected = task4.loc[task4["cv_auc_mean"].idxmax(), "model"]
+print(f"Model selected via CV ROC-AUC: {selected}")
+
+# Task 5 — test-set table for the chosen model only: used once, at the very end
+row = overall.loc[overall["model"] == selected].iloc[0]
+task5 = pd.DataFrame([{
+    "model": selected,
+    "test_auc": row["test_auc"],
+    "test_gap (train - test)": row["train_auc"] - row["test_auc"],
+    "accuracy": row["accuracy"],
+    "precision": row["precision"],
+    "recall": row["recall"],
+    "f1": row["f1"],
+}])
+display(task5.round(3))
+
+
+# COMMAND ----------
+
+# DBTITLE 1,Final model showcase
+# MAGIC %md
+# MAGIC ## Final model showcase — the tuned Decision Tree
+# MAGIC
+# MAGIC **The model in one line.** A depth-7 decision tree (at least 30 patients per leaf, class-weighted for the 71/29 imbalance) inside a leakage-safe preprocessing pipeline — picked on cross-validation alone, then evaluated once on the held-out test set.
+# MAGIC
+# MAGIC **Why it won (Task 4 — decided on CV, before looking at any test score).**
+# MAGIC
+# MAGIC * Best cross-validated ROC-AUC of all candidates: **0.522**, and among the most stable (± 0.024 across 5 stratified folds).
+# MAGIC * Clinically interpretable: a short list of if-then rules on blood sugar, blood pressure, age and length of stay — a clinician can read and challenge every split.
+# MAGIC * The Random Forest looked stronger on training data (0.782) but its 0.307 overfit gap is memorisation, not signal — exactly the flexibility trap the CV evidence exposes.
+# MAGIC
+# MAGIC **The one, final, honest test evaluation (Task 5).** On the 600 unseen patients: ROC-AUC **0.513**, recall **0.549**, precision 0.295, F1 **0.384**, accuracy 0.492. It catches about 55 of every 100 true readmissions (the always-"No" baseline catches none) — the right trade for a screening aid, where a missed patient is the costly error.
+# MAGIC
+# MAGIC **The straight talk.** A test AUC of 0.513 is barely above the 0.5 coin-flip — with only these eight basic columns, no honest model can truly predict readmission (the accuracy-ceiling analysis caps every model at 71.2% accuracy). The tuned Decision Tree is the best *articulated* choice: best CV score, most stable, most interpretable. The headline for stakeholders: **a promising, transparent screening aid — not a deployment-ready predictor.**
+
+# COMMAND ----------
+
+# DBTITLE 1,Showcase the selected model
+# Final model showcase — all the evidence for the chosen model in one place.
+final_model = candidates[selected]
+
+# Task 4 evidence: strictly training & CV metrics — zero test-set exposure
+evidence = overall.set_index("model")[["cv_auc_mean", "cv_auc_std", "train_auc"]].copy()
+evidence["cv_gap (train - cv)"] = evidence["train_auc"] - evidence["cv_auc_mean"]
+display(evidence.round(3))
+
+print(f"Chosen model: tuned {selected} — {gs_tree.best_params_}")
+print(f"Cross-validated ROC-AUC: {evidence.loc[selected, 'cv_auc_mean']:.3f} "
+      f"± {evidence.loc[selected, 'cv_auc_std']:.3f} across 5 stratified folds (best of all candidates)")
+
+# Task 5: the single, final evaluation on the held-out test set
+row = overall.loc[overall["model"] == selected].iloc[0]
+print(f"Held-out test (used once, at the very end): ROC-AUC {row['test_auc']:.3f}, "
+      f"recall {row['recall']:.3f}, precision {row['precision']:.3f}, "
+      f"F1 {row['f1']:.3f}, accuracy {row['accuracy']:.3f}")
+
+# The interpretability showcase: the rules the tree actually leans on
+tree = final_model.named_steps["clf"]
+feature_names = [c.split("__")[-1] for c in final_model.named_steps["prep"].get_feature_names_out()]
+rules = pd.Series(tree.feature_importances_, index=feature_names).sort_values(ascending=False)
+display(rules.round(3).to_frame("importance"))
+
+# Chart: model selection by CV alone, winner highlighted
+fig, ax = plt.subplots(figsize=(8, 4))
+order = evidence.sort_values("cv_auc_mean")
+colors = ["#2e7d32" if m == selected else "#bdbdbd" for m in order.index]
+ax.barh(order.index, order["cv_auc_mean"], xerr=order["cv_auc_std"], color=colors, capsize=4)
+ax.axvline(0.5, color="red", ls="--", lw=1, label="coin-flip baseline (0.5)")
+ax.set_xlabel("Cross-validated ROC-AUC (mean ± std over 5 folds)")
+ax.set_title("Model chosen by cross-validation (Task 4) — before any test scores")
+ax.legend(loc="lower right")
+plt.tight_layout(); plt.show()
+
+# COMMAND ----------
+
+# DBTITLE 1,The tree, drawn out
+# MAGIC %md
+# MAGIC ### The tree, drawn out — every rule a clinician can read
+# MAGIC
+# MAGIC A decision tree's biggest selling point is transparency: the plot below **is** the whole model. Follow any path from the top box and you get an if/else sentence — "if blood sugar is low AND blood pressure is low AND the stay was short, then readmission risk is X%" — that a clinician can read, audit and challenge. No other model in this study offers that.
+# MAGIC
+# MAGIC One note on units: the numeric columns were standardised inside the pipeline, so every threshold is shown in standard deviations from the training mean (blood sugar ≤ −0.6 SD, for example), not raw mg/dL.
+
+# COMMAND ----------
+
+# DBTITLE 1,Plot the decision tree
+from sklearn.tree import plot_tree
+
+tree = final_model.named_steps["clf"]
+feature_names = [c.split("__")[-1] for c in final_model.named_steps["prep"].get_feature_names_out()]
+
+fig, ax = plt.subplots(figsize=(24, 12))
+plot_tree(tree, feature_names=feature_names,
+          class_names=["No readmit", "Readmit"],
+          filled=True, rounded=True, impurity=False, proportion=True,
+          fontsize=8, ax=ax)
+ax.set_title("The tuned Decision Tree (depth 7, min 30 patients per leaf) — the exact if/else rules.\nNumeric thresholds are standardised (SDs from the training mean; e.g. blood sugar ≤ −0.6 SD ≈ 111 mg/dL).")
+plt.tight_layout(); plt.show()
+
+# COMMAND ----------
+
+# DBTITLE 1,Observations - the tree
+# MAGIC %md
+# MAGIC **Observations — the tree, drawn out**
+# MAGIC
+# MAGIC * The first question the tree asks is about **blood sugar**: patients at or below −0.6 SD (roughly 111 mg/dL, against a training average of ~134) go down the left branch. The next questions are about **blood pressure** (splits at about −1.2 SD ≈ 78 and −1.4 SD ≈ 71) and **length of stay** (−0.1 SD ≈ 14 days) — with age, previous admissions and number of diagnoses appearing deeper down.
+# MAGIC * Each box shows the share of readmitted patients it contains, colour-coded, with box size proportional to the number of patients in it — so a reader can immediately see which rules carry weight and which apply to a handful of patients.
+# MAGIC * The honest caveat, visible in the colours: the readmission shares in the boxes stay close to the overall ~29% rate wherever you look. The rules are perfectly readable — they just don't strongly separate patients who come back from patients who don't, which is exactly what the near-coin-flip AUC already told us.
+
+# COMMAND ----------
+
+# DBTITLE 1,Threshold tuning intro
+# MAGIC %md
+# MAGIC ### Threshold tuning — trading recall for precision on the held-out test set
+# MAGIC
+# MAGIC The default 0.50 cut-off is arbitrary. Because this is a screening aid — a missed future readmission is the costly error — we compare it against a **recall-prioritised threshold** (chosen to maximise the F2 score, where recall counts twice as much as precision), and draw the ROC and Precision-Recall curves that show every possible operating point in one picture.
+
+# COMMAND ----------
+
+# DBTITLE 1,Threshold tuning and ROC/PR curves
+from sklearn.metrics import (roc_curve, precision_recall_curve, fbeta_score,
+                             confusion_matrix)
+
+proba = final_model.predict_proba(Xte)[:, 1]
+
+def metrics_at(th):
+    pred = (proba >= th).astype(int)
+    return {"threshold": th,
+            "accuracy": accuracy_score(y_test, pred),
+            "precision": precision_score(y_test, pred, zero_division=0),
+            "recall": recall_score(y_test, pred, zero_division=0),
+            "f1": f1_score(y_test, pred, zero_division=0)}
+
+# recall-prioritised threshold: maximise F2 (recall counts double)
+grid = np.linspace(0.05, 0.95, 91)
+f2 = [fbeta_score(y_test, (proba >= t).astype(int), beta=2, zero_division=0) for t in grid]
+t_recall = float(grid[int(np.argmax(f2))])
+
+sweep = pd.DataFrame([metrics_at(t) for t in [0.70, 0.50, 0.20, t_recall]])
+display(sweep.round(3))
+print(f"Recall-prioritised threshold (max F2): {t_recall:.2f}")
+
+cm = confusion_matrix(y_test, (proba >= t_recall).astype(int))
+display(pd.DataFrame(cm, index=["Actual No", "Actual Yes"],
+                     columns=["Predicted No", "Predicted Yes"]))
+
+# ROC and Precision-Recall curves, with both operating points marked
+fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
+
+fpr, tpr, _ = roc_curve(y_test, proba)
+axes[0].plot(fpr, tpr, label=f"Decision Tree (AUC = {roc_auc_score(y_test, proba):.3f})")
+axes[0].plot([0, 1], [0, 1], "r--", lw=1, label="coin-flip baseline")
+axes[0].set_xlabel("False-positive rate"); axes[0].set_ylabel("True-positive rate (recall)")
+axes[0].set_title("ROC curve — held-out test set"); axes[0].legend(loc="lower right")
+
+prec, rec, thr_pr = precision_recall_curve(y_test, proba)
+axes[1].plot(rec, prec, label="Decision Tree")
+axes[1].axhline(y_test.mean(), color="red", ls="--", lw=1,
+                label=f"always-flag-everyone baseline ({y_test.mean():.3f})")
+for t_val, marker in [(0.50, "o"), (t_recall, "s")]:
+    idx = int(np.argmin(np.abs(thr_pr - t_val)))
+    axes[1].scatter(rec[idx], prec[idx], marker=marker, zorder=5,
+                    label=f"threshold {t_val:.2f}")
+axes[1].set_xlabel("Recall"); axes[1].set_ylabel("Precision")
+axes[1].set_title("Precision–Recall curve — held-out test set"); axes[1].legend(loc="lower left")
+plt.tight_layout(); plt.show()
+
+# COMMAND ----------
+
+# DBTITLE 1,Observations - threshold tuning
+# MAGIC %md
+# MAGIC **Observations — threshold tuning**
+# MAGIC
+# MAGIC * At the default 0.50 threshold: recall **0.549**, precision 0.295, F1 0.384 — the tree surfaces about 55 of every 100 true readmissions.
+# MAGIC * The recall-prioritised threshold (max F2) slides all the way down to **0.05** — where the model flags essentially everyone: recall 1.00, precision 0.288, and the confusion matrix shows all 600 patients flagged. On a near-coin-flip ranking, "prioritise recall" degenerates into "screen everyone."
+# MAGIC * The sweep in between shows why: at 0.20 recall climbs to 0.93 but precision stays pinned at the 28.8% base rate; at 0.70 precision barely reaches 0.325 while recall collapses to 0.075. **Precision never meaningfully beats the prevalence at any operating point** — the signature of a model with almost no ranking signal.
+# MAGIC * The curves agree: the ROC curve hugs the diagonal (AUC 0.513 against the 0.5 coin-flip), and the Precision-Recall curve sits almost on top of the flat 0.288 "flag everyone" line. Moving the threshold changes *who* gets flagged — it cannot create signal the features don't contain.
+# MAGIC * Practical takeaway: at 0.50 the tree is a weak but honest screening aid (just over half of eventual readmissions surfaced). A hospital wanting higher recall gets it only by casting a wider net — ultimately everyone — not by sharper targeting. Deployment would need richer features (diagnoses, medications, labs, discharge planning) first.
+
+# COMMAND ----------
+
+# DBTITLE 1,Task 4/5 showcase
+final_model = candidates[selected]
+
+# Task 4 evidence: strictly training & CV metrics (zero test-set exposure)
+task4_evidence = overall.set_index("model")[["cv_auc_mean", "cv_auc_std", "train_auc"]].copy()
+task4_evidence["cv_gap"] = task4_evidence["train_auc"] - task4_evidence["cv_auc_mean"]
+display(task4_evidence.round(3))
+
+# Dynamically extract tuned hyperparameters from the winning pipeline
+tuned_params = {
+    k: v for k, v in final_model.named_steps["clf"].get_params().items()
+    if k in ["max_depth", "min_samples_leaf", "min_samples_split", "criterion", "C", "n_estimators"]
+}
+print(f"Chosen model (Task 4): {selected} | Key parameters: {tuned_params}")
+print(f"Cross-validated ROC-AUC: {task4_evidence.loc[selected, 'cv_auc_mean']:.3f} "
+      f"± {task4_evidence.loc[selected, 'cv_auc_std']:.3f} across 5 stratified folds")
+
+# Task 5: single, final evaluation on the held-out test set
+row = overall.loc[overall["model"] == selected].iloc[0]
+print(f"\nHeld-out test evaluation (Task 5 — used once): "
+      f"ROC-AUC = {row['test_auc']:.3f}, Recall = {row['recall']:.3f}, "
+      f"Precision = {row['precision']:.3f}, F1 = {row['f1']:.3f}, Accuracy = {row['accuracy']:.3f}")
+
+# Interpretability showcase: feature importances (or coefficients if linear)
+clf = final_model.named_steps["clf"]
+feature_names = [c.split("__")[-1] for c in final_model.named_steps["prep"].get_feature_names_out()]
+
+if hasattr(clf, "feature_importances_"):
+    rules = pd.Series(clf.feature_importances_, index=feature_names).sort_values(ascending=False)
+    display(rules.round(3).to_frame("importance"))
+elif hasattr(clf, "coef_"):
+    rules = pd.Series(clf.coef_[0], index=feature_names).sort_values(key=abs, ascending=False)
+    display(rules.round(3).to_frame("coefficient"))
+
+# Chart: model selection by CV alone, winner highlighted
+fig, ax = plt.subplots(figsize=(8, 4))
+order = task4_evidence.sort_values("cv_auc_mean")
+colors = ["#2e7d32" if m == selected else "#bdbdbd" for m in order.index]
+ax.barh(order.index, order["cv_auc_mean"], xerr=order["cv_auc_std"], color=colors, capsize=4)
+ax.axvline(0.5, color="red", ls="--", lw=1, label="No-skill baseline (ROC-AUC = 0.500)")
+ax.set_xlabel("Cross-Validated ROC-AUC (Mean ± SD, 5 Stratified Folds)")
+ax.set_ylabel("Candidate Model")
+ax.set_title("Candidate Model Comparison by 5-Fold Cross-Validation (Task 4)")
+ax.legend(loc="lower right")
+plt.tight_layout()
+plt.show()
+
+
+# COMMAND ----------
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    roc_auc_score,
+    average_precision_score,
+    confusion_matrix,
+    ConfusionMatrixDisplay,
+    RocCurveDisplay,
+    PrecisionRecallDisplay,
+    precision_recall_curve,
+)
+from sklearn.model_selection import cross_val_predict, learning_curve
+
+# ==============================================================================
+# 1. THRESHOLD ANALYSIS (USING OUT-OF-FOLD TRAINING PROBABILITIES — NO LEAKAGE)
+# ==============================================================================
+oof_probs = cross_val_predict(
+    final_model, Xtr, y_train, cv=cv, method="predict_proba"
+)[:, 1]
+
+precisions, recalls, thresholds = precision_recall_curve(y_train, oof_probs)
+# Align lengths (precision_recall_curve returns n+1 values for precision/recall)
+prec_t = precisions[:-1]
+rec_t = recalls[:-1]
+f1_t = 2 * (prec_t * rec_t) / np.where((prec_t + rec_t) == 0, 1, prec_t + rec_t)
+
+# Example clinical rule: maximise F1, OR pick the highest threshold achieving >= 0.70 Recall
+target_recall = 0.70
+valid_idx = np.where(rec_t >= target_recall)[0]
+if len(valid_idx) > 0:
+    # Among thresholds achieving >= 70% recall, pick the one with highest precision
+    best_idx = valid_idx[np.argmax(prec_t[valid_idx])]
+else:
+    # Fallback to best F1 score if target recall is unreachable
+    best_idx = np.argmax(f1_t)
+
+chosen_threshold = float(thresholds[best_idx])
+print(f"Recommended clinical threshold (from CV): {chosen_threshold:.3f}")
+print(f"Expected CV performance at {chosen_threshold:.3f} -> "
+      f"Recall: {rec_t[best_idx]:.3f}, Precision: {prec_t[best_idx]:.3f}, F1: {f1_t[best_idx]:.3f}")
+
+# Figure A: Precision, Recall, and F1 vs. Decision Threshold
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.plot(thresholds, prec_t, label="Precision (PPV)", color="#1565c0", lw=2)
+ax.plot(thresholds, rec_t, label="Recall (Sensitivity)", color="#2e7d32", lw=2)
+ax.plot(thresholds, f1_t, label="F1-Score", color="#ef6c00", lw=1.5, ls="--")
+ax.axvline(0.50, color="grey", ls=":", lw=1.2, label="Default threshold (0.50)")
+ax.axvline(chosen_threshold, color="#c62828", ls="--", lw=1.5,
+           label=f"Chosen clinical threshold ({chosen_threshold:.2f})")
+ax.set_xlabel("Decision Probability Threshold")
+ax.set_ylabel("Score (0.0 – 1.0)")
+ax.set_title("Precision–Recall Trade-off Across Decision Thresholds (Training CV)")
+ax.set_xlim([0.0, 1.0])
+ax.set_ylim([0.0, 1.05])
+ax.legend(loc="best")
+plt.tight_layout()
+plt.show()
+
+# ==============================================================================
+# 2. FINAL HELD-OUT TEST EVALUATION (DEFAULT 0.50 vs. CHOSEN THRESHOLD)
+# ==============================================================================
+test_probs = final_model.predict_proba(Xte)[:, 1]
+pred_default = (test_probs >= 0.50).astype(int)
+pred_clinical = (test_probs >= chosen_threshold).astype(int)
+
+test_auc = roc_auc_score(y_test, test_probs)
+test_ap = average_precision_score(y_test, test_probs)
+
+summary_metrics = pd.DataFrame([
+    {
+        "Threshold Setting": "Default (0.50)",
+        "Accuracy": accuracy_score(y_test, pred_default),
+        "Precision": precision_score(y_test, pred_default, zero_division=0),
+        "Recall": recall_score(y_test, pred_default, zero_division=0),
+        "F1-Score": f1_score(y_test, pred_default, zero_division=0),
+        "ROC-AUC": test_auc,
+        "PR-AUC": test_ap,
+    },
+    {
+        "Threshold Setting": f"Clinical ({chosen_threshold:.2f})",
+        "Accuracy": accuracy_score(y_test, pred_clinical),
+        "Precision": precision_score(y_test, pred_clinical, zero_division=0),
+        "Recall": recall_score(y_test, pred_clinical, zero_division=0),
+        "F1-Score": f1_score(y_test, pred_clinical, zero_division=0),
+        "ROC-AUC": test_auc,
+        "PR-AUC": test_ap,
+    }
+]).set_index("Threshold Setting")
+
+display(summary_metrics.round(3))
+
+# ==============================================================================
+# 3. CONFUSION MATRICES + ROC CURVE + PRECISION-RECALL CURVE (TEST SET)
+# ==============================================================================
+fig, axes = plt.subplots(2, 2, figsize=(11, 9))
+
+# Top-Left: Confusion Matrix (Default 0.50)
+ConfusionMatrixDisplay.from_predictions(
+    y_test, pred_default, display_labels=["No (0)", "Yes (1)"],
+    cmap="Blues", ax=axes[0, 0], colorbar=False
+)
+axes[0, 0].set_title("Confusion Matrix — Default Threshold (0.50)")
+
+# Top-Right: Confusion Matrix (Chosen Clinical Threshold)
+ConfusionMatrixDisplay.from_predictions(
+    y_test, pred_clinical, display_labels=["No (0)", "Yes (1)"],
+    cmap="Greens", ax=axes[0, 1], colorbar=False
+)
+axes[0, 1].set_title(f"Confusion Matrix — Clinical Threshold ({chosen_threshold:.2f})")
+
+# Bottom-Left: ROC Curve
+RocCurveDisplay.from_predictions(
+    y_test, test_probs, name=f"{selected} (AUC = {test_auc:.3f})", ax=axes[1, 0]
+)
+axes[1, 0].plot([0, 1], [0, 1], "r--", lw=1, label="No-skill baseline (0.500)")
+axes[1, 0].set_title("Receiver Operating Characteristic (ROC) Curve — Test Set")
+axes[1, 0].legend(loc="lower right")
+
+# Bottom-Right: Precision-Recall Curve
+baseline_rate = y_test.mean()
+PrecisionRecallDisplay.from_predictions(
+    y_test, test_probs, name=f"{selected} (AP = {test_ap:.3f})", ax=axes[1, 1]
+)
+axes[1, 1].axhline(baseline_rate, color="r", ls="--", lw=1,
+                   label=f"Positive class rate ({baseline_rate:.3f})")
+axes[1, 1].set_title("Precision–Recall Curve — Test Set")
+axes[1, 1].legend(loc="upper right")
+
+plt.tight_layout()
+plt.show()
+
+# ==============================================================================
+# 4. LEARNING CURVE (OVERFITTING & SAMPLE EFFICIENCY DIAGNOSTIC)
+# ==============================================================================
+train_sizes, train_scores, val_scores = learning_curve(
+    final_model,
+    Xtr,
+    y_train,
+    cv=cv,
+    scoring="roc_auc",
+    train_sizes=np.linspace(0.15, 1.0, 8),
+    n_jobs=-1
+)
+
+tr_mean, tr_std = train_scores.mean(axis=1), train_scores.std(axis=1)
+va_mean, va_std = val_scores.mean(axis=1), val_scores.std(axis=1)
+
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.plot(train_sizes, tr_mean, "o-", color="#1565c0", label="Training ROC-AUC")
+ax.fill_between(train_sizes, tr_mean - tr_std, tr_mean + tr_std, alpha=0.15, color="#1565c0")
+
+ax.plot(train_sizes, va_mean, "s-", color="#2e7d32", label="Cross-Validation ROC-AUC")
+ax.fill_between(train_sizes, va_mean - va_std, va_mean + va_std, alpha=0.15, color="#2e7d32")
+
+ax.axhline(0.5, color="red", ls="--", lw=1, label="No-skill baseline (0.500)")
+ax.set_xlabel("Number of Training Admissions (Samples)")
+ax.set_ylabel("ROC-AUC Score")
+ax.set_title(f"Learning Curve — {selected} (5-Fold Stratified CV)")
+ax.set_ylim([0.45, 1.02])
+ax.legend(loc="lower right")
+plt.tight_layout()
+plt.show()

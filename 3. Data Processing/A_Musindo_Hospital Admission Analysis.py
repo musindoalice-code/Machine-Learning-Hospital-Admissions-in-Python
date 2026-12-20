@@ -1167,74 +1167,169 @@ print("\nFinal prediction process completed.")
 
 # COMMAND ----------
 
-
 # ==========================================
-# STEP 16: FINAL MODEL COMPARISON
+# FULL COMPARISON OF THE TEN MODELS ON THE TEST SET
 # ==========================================
 
-# Combine original and weighted model results
+from sklearn.svm import SVC
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.naive_bayes import GaussianNB
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.dummy import DummyClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import (accuracy_score, precision_score, recall_score,
+                             f1_score, roc_auc_score)
 
-original_results_df = pd.DataFrame(
-    evaluation_results
-).T
-
-original_results_df['Model'] = original_results_df.index
-original_results_df['Experiment'] = 'Original'
-
-weighted_comparison = weighted_results_df.copy()
-
-weighted_comparison['Model'] = weighted_comparison.index
-weighted_comparison['Experiment'] = 'Class Weighted'
-
-# Combine both experiments
-final_comparison = pd.concat(
-    [original_results_df, weighted_comparison],
-    ignore_index=True
+# Features are already one-hot encoded (Step 5), so the preprocessing
+# step scales the numeric columns only, as in Step 7.
+preprocessor = ColumnTransformer(
+    [('numeric', StandardScaler(), numerical_columns)],
+    remainder='passthrough'
 )
 
-# Display all models ranked by F1-score
-final_comparison = final_comparison.sort_values(
-    by='F1 Score',
+ten_models = {
+
+    'Dummy (most_frequent)': DummyClassifier(
+        strategy='most_frequent'
+    ),
+
+    'Logistic Regression': LogisticRegression(
+        max_iter=1000,
+        class_weight='balanced'
+    ),
+
+    'Decision Tree': DecisionTreeClassifier(
+        max_depth=5,
+        min_samples_leaf=20,
+        class_weight='balanced',
+        random_state=42
+    ),
+
+    'Random Forest': RandomForestClassifier(
+        n_estimators=200,
+        max_depth=8,
+        min_samples_leaf=10,
+        class_weight='balanced',
+        random_state=42
+    ),
+
+    'Support Vector Classifier': SVC(
+        probability=True,
+        random_state=42
+    ),
+
+    'K-Nearest Neighbours': KNeighborsClassifier(
+        n_neighbors=5
+    ),
+
+    'Naive Bayes': GaussianNB(),
+
+    'Gradient Boosting': GradientBoostingClassifier(
+        random_state=42
+    ),
+
+    # Best configuration from the grid search in the Data Prep notebook
+    'Tuned Logistic Regression (C=10)': LogisticRegression(
+        C=10,
+        max_iter=1000,
+        class_weight='balanced'
+    ),
+
+    # Best configuration from the grid search in the Data Prep notebook
+    'Tuned Random Forest (final model)': RandomForestClassifier(
+        n_estimators=100,
+        max_depth=8,
+        min_samples_leaf=5,
+        class_weight='balanced',
+        random_state=42
+    )
+}
+
+comparison_rows = []
+
+for name, classifier in ten_models.items():
+
+    candidate = Pipeline([
+        ('preprocessor', preprocessor),
+        ('classifier', classifier)
+    ])
+
+    candidate.fit(X_train, y_train)
+
+    prediction = candidate.predict(X_test)
+    probability = candidate.predict_proba(X_test)[:, 1]
+
+    comparison_rows.append({
+        'Model': name,
+        'Accuracy': accuracy_score(y_test, prediction),
+        'Precision': precision_score(y_test, prediction, zero_division=0),
+        'Recall': recall_score(y_test, prediction, zero_division=0),
+        'F1-score': f1_score(y_test, prediction, zero_division=0),
+        'ROC-AUC': roc_auc_score(y_test, probability)
+    })
+
+model_comparison = pd.DataFrame(comparison_rows).sort_values(
+    'F1-score',
     ascending=False
 )
 
-# Display the final comparison
-display(
-    final_comparison[
-        ['Model', 'Experiment', 'Accuracy',
-         'Precision', 'Recall', 'F1 Score', 'ROC AUC']
-    ].round(4)
-)
-
-# Save the final comparison
-final_comparison.to_csv(
-    'final_model_comparison.csv',
-    index=False
-)
+display(model_comparison.round(3))
 
 print("Final model comparison saved successfully.")
-
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC After completing the initial modelling process, I compared seven machine learning algorithms and conducted additional experiments using class weighting.
+# MAGIC After completing the modelling process, I compared ten models on the held-out test set of 600 admissions: a Dummy baseline that always predicts the majority class, seven machine learning algorithms (Logistic Regression, Decision Tree, Random Forest, Support Vector Classifier, K-Nearest Neighbours, Naive Bayes and Gradient Boosting), and the two tuned winners from the grid searches (Tuned Logistic Regression with C=10 and the final Tuned Random Forest).
 # MAGIC
-# MAGIC The purpose of the additional experiment was to investigate whether giving greater importance to the minority class would improve the identification of patients who were readmitted.
+# MAGIC The Dummy baseline achieved 71.2% accuracy simply by predicting "No readmission" for every patient, confirming that accuracy alone is misleading with a 71/29 class imbalance. The Dummy, Support Vector Classifier and Naive Bayes models all predicted "No" for every patient, giving zero recall for the readmitted class.
 # MAGIC
-# MAGIC The results showed that the weighted Logistic Regression achieved the highest F1-score of 35.39% and recall of 47.98% across all ten model experiments.
+# MAGIC The class-balanced Logistic Regression (and its tuned C=10 variant) traded accuracy (49.3%) for recall (47.4%), achieving an F1-score of 35.0%.
 # MAGIC
-# MAGIC This was an improvement compared with the original Logistic Regression model, which achieved zero recall.
+# MAGIC The Decision Tree achieved the highest F1-score of 37.9% with recall of 51.4%, and its ROC-AUC of 0.541 was the only score clearly above chance.
 # MAGIC
-# MAGIC However, the weighted model's accuracy decreased to 49.50%. This showed that improving the identification of readmission cases came with an increase in incorrect positive predictions.
+# MAGIC The final model, the Tuned Random Forest, was selected using cross-validated ROC-AUC on the training set (0.529 versus 0.494 for the tuned Logistic Regression). On the test set it achieved 61.0% accuracy, 22.0% recall and an F1-score of 24.5%, although its test ROC-AUC (0.465) fell below the cross-validated estimate.
 # MAGIC
-# MAGIC Another important observation was that the ROC-AUC scores remained close to 0.50 across the experiments, suggesting that the models had limited ability to distinguish between the two outcomes.
+# MAGIC Gradient Boosting reached 71.0% accuracy but identified only 1.7% of readmitted patients.
 # MAGIC
-# MAGIC Based on these findings, I selected weighted Logistic Regression as the strongest experimental candidate using F1-score as the selection criterion.
+# MAGIC Overall, the ROC-AUC scores remained close to 0.50, suggesting that the models had limited ability to distinguish between the two outcomes — consistent with the weak correlations between the recorded features and readmission.
 # MAGIC
-# MAGIC The results also showed that further work is needed to improve predictive performance. Possible areas include feature investigation, model optimisation, threshold selection and testing on independent datasets.
+# MAGIC Further work is needed to improve predictive performance. Possible areas include feature investigation, model optimisation, threshold selection and testing on independent datasets.
 # MAGIC
 # MAGIC The project demonstrated why model selection should consider the problem being investigated and why accuracy alone is not sufficient when evaluating healthcare classification models.
+
+# COMMAND ----------
+
+# ==========================================
+# FIGURE 5: TEST-SET F1 AND ROC-AUC — ALL TEN MODELS
+# ==========================================
+
+metrics_plot = model_comparison.set_index('Model')[['F1-score', 'ROC-AUC']]
+
+metrics_plot.plot(
+    kind='bar',
+    figsize=(13, 6),
+    width=0.8
+)
+
+plt.axhline(
+    0.5,
+    color='black',
+    linestyle='--',
+    linewidth=1,
+    label='Chance (ROC-AUC = 0.5)'
+)
+
+plt.title('Figure 5: Test-set F1 score and ROC-AUC for all ten models')
+plt.xlabel('Model')
+plt.ylabel('Score')
+
+plt.xticks(rotation=45, ha='right')
+plt.legend()
+plt.tight_layout()
+plt.show()
 
 # COMMAND ----------
 

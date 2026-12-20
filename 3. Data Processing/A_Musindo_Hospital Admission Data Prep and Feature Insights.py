@@ -392,14 +392,14 @@ from sklearn.model_selection import train_test_split
 
 numeric_features = [
     "Age",
-    "Length of Stay",
-    "Number of Diagnoses",
-    "Blood Pressure",
-    "Blood Sugar Levels",
-    "Previous Admissions"
+    "Length_of_Stay",
+    "Number_of_Diagnoses",
+    "Blood_Pressure",
+    "Blood_Sugar_Levels",
+    "Previous_Admissions"
 ]
 
-categorical_features = ["Gender", "Admission Type"]
+categorical_features = ["Gender", "Admission_Type"]
 feature_columns = numeric_features + categorical_features
 
 X = df[feature_columns].copy()
@@ -542,11 +542,11 @@ display(gender_rates.round(2))
 # COMMAND ----------
 
 # DBTITLE 1,Compare readmission rates by Admission Type
-admission_data = X_train[["Admission Type"]].copy()
+admission_data = X_train[["Admission_Type"]].copy()
 admission_data["Readmitted"] = y_train.eq(1).to_numpy()
 
 admission_rates = (
-    admission_data.groupby("Admission Type")["Readmitted"]
+    admission_data.groupby("Admission_Type")["Readmitted"]
     .mean()
     .mul(100)
     .reset_index(name="Readmission rate (%)")
@@ -554,7 +554,7 @@ admission_rates = (
 
 sns.barplot(
     data=admission_rates,
-    x="Admission Type",
+    x="Admission_Type",
     y="Readmission rate (%)"
 )
 plt.title("Figure 4: Readmission Rate by Admission Type")
@@ -1416,6 +1416,174 @@ print(classification_report(
 #Recall: Of all patients who returned, how many did the model identify?
 #F1-score: A balance between precision and recall.
 #ROC-AUC: How well the model ranks readmitted patients above non-readmitted patients across thresholds.
+
+# COMMAND ----------
+
+# DBTITLE 1,Compare all ten models on the test set
+# ==========================================
+# FULL COMPARISON OF THE TEN MODELS ON THE TEST SET
+# ==========================================
+
+from sklearn.svm import SVC
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.naive_bayes import GaussianNB
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.metrics import (accuracy_score, precision_score, recall_score,
+                             f1_score, roc_auc_score)
+
+ten_models = {
+
+    'Dummy (most_frequent)': DummyClassifier(
+        strategy='most_frequent'
+    ),
+
+    'Logistic Regression': LogisticRegression(
+        max_iter=1000,
+        class_weight='balanced'
+    ),
+
+    'Decision Tree': DecisionTreeClassifier(
+        max_depth=5,
+        min_samples_leaf=20,
+        class_weight='balanced',
+        random_state=42
+    ),
+
+    'Random Forest': RandomForestClassifier(
+        n_estimators=200,
+        max_depth=8,
+        min_samples_leaf=10,
+        class_weight='balanced',
+        random_state=42
+    ),
+
+    'Support Vector Classifier': SVC(
+        probability=True,
+        random_state=42
+    ),
+
+    'K-Nearest Neighbours': KNeighborsClassifier(
+        n_neighbors=5
+    ),
+
+    'Naive Bayes': GaussianNB(),
+
+    'Gradient Boosting': GradientBoostingClassifier(
+        random_state=42
+    ),
+
+    'Tuned Logistic Regression (C=10)': logistic_search.best_estimator_,
+
+    'Tuned Random Forest (final model)': forest_search.best_estimator_
+}
+
+comparison_rows = []
+
+for name, classifier in ten_models.items():
+
+    # Tuned models are already full pipelines
+    candidate = classifier if name.startswith('Tuned') else Pipeline([
+        ('preprocessor', preprocessor),
+        ('classifier', classifier)
+    ])
+
+    candidate.fit(X_train, y_train)
+
+    prediction = candidate.predict(X_test)
+    probability = candidate.predict_proba(X_test)[:, 1]
+
+    comparison_rows.append({
+        'Model': name,
+        'Accuracy': accuracy_score(y_test, prediction),
+        'Precision': precision_score(y_test, prediction, zero_division=0),
+        'Recall': recall_score(y_test, prediction, zero_division=0),
+        'F1-score': f1_score(y_test, prediction, zero_division=0),
+        'ROC-AUC': roc_auc_score(y_test, probability)
+    })
+
+model_comparison = pd.DataFrame(comparison_rows).sort_values(
+    'F1-score',
+    ascending=False
+)
+
+display(model_comparison.round(3))
+
+# COMMAND ----------
+
+# DBTITLE 1,Chart the ten-model comparison
+# ==========================================
+# FIGURE 5: TEST-SET F1 AND ROC-AUC — ALL TEN MODELS
+# ==========================================
+
+metrics_plot = model_comparison.set_index('Model')[['F1-score', 'ROC-AUC']]
+
+metrics_plot.plot(
+    kind='bar',
+    figsize=(13, 6),
+    width=0.8
+)
+
+plt.axhline(
+    0.5,
+    color='black',
+    linestyle='--',
+    linewidth=1,
+    label='Chance (ROC-AUC = 0.5)'
+)
+
+plt.title('Figure 5: Test-set F1 score and ROC-AUC for all ten models')
+plt.xlabel('Model')
+plt.ylabel('Score')
+
+plt.xticks(rotation=45, ha='right')
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+# COMMAND ----------
+
+# DBTITLE 1,ROC curves for the decision tree and final model
+# ==========================================
+# FIGURE 6: ROC CURVES — DECISION TREE VS FINAL TUNED RANDOM FOREST
+# ==========================================
+
+from sklearn.metrics import roc_curve, auc
+
+roc_models = {
+    'Decision Tree': Pipeline([
+        ('preprocessor', preprocessor),
+        ('classifier', DecisionTreeClassifier(
+            max_depth=5,
+            min_samples_leaf=20,
+            class_weight='balanced',
+            random_state=42
+        ))
+    ]),
+    'Tuned Random Forest (final model)': forest_search.best_estimator_
+}
+
+plt.figure(figsize=(8, 6))
+
+for name, pipeline in roc_models.items():
+    pipeline.fit(X_train, y_train)
+    probability = pipeline.predict_proba(X_test)[:, 1]
+    false_positive_rate, true_positive_rate, _ = roc_curve(y_test, probability)
+    plt.plot(
+        false_positive_rate,
+        true_positive_rate,
+        label=f'{name} (AUC = {auc(false_positive_rate, true_positive_rate):.3f})'
+    )
+
+# Diagonal dashed reference line: chance-level performance
+plt.plot([0, 1], [0, 1], 'k--', label='Chance')
+
+plt.title('Figure 6: ROC curves on the test set — decision tree and final tuned random forest')
+plt.xlabel('False positive rate')
+plt.ylabel('True positive rate')
+
+plt.legend()
+plt.tight_layout()
+plt.show()
 
 # COMMAND ----------
 

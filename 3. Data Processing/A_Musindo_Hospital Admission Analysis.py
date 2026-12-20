@@ -203,6 +203,11 @@ for column in categorical_columns:
 
 # COMMAND ----------
 
+# MAGIC %md
+# MAGIC Each categorical column has only its two expected labels, with no spelling variants or stray categories.
+
+# COMMAND ----------
+
   # compare with the ranges in the brief
   print(df.describe().loc[["min", "max"]]) 
 
@@ -296,6 +301,25 @@ display(pd.DataFrame({"Count": counts, "Percentage": percentages}))
 
 # COMMAND ----------
 
+# DBTITLE 1,Visualise the age distribution
+# ==========================================
+# STEP 4.5: AGE DISTRIBUTION
+# ==========================================
+
+# Age histogram across the full dataset (all 3,000 admissions)
+plt.figure(figsize=(8, 5))
+
+plt.hist(df['Age'], bins=20, color='steelblue', edgecolor='black')
+
+plt.title('Figure 1: Distribution of patient age across all 3,000 admissions')
+plt.xlabel('Age (years)')
+plt.ylabel('Number of Patients')
+
+plt.tight_layout()
+plt.show()
+
+# COMMAND ----------
+
 # DBTITLE 1,Examine the readmission target variable
 
 # ==========================================
@@ -306,8 +330,8 @@ plt.figure(figsize=(6, 4))
 
 sns.countplot(data=df, x='Readmission')
 
-plt.title('Number of Readmitted vs Non-Readmitted Patients')
-plt.xlabel('Readmission')
+plt.title('Figure 2: Class balance of the Readmission target')
+plt.xlabel('Readmission (No / Yes)')
 plt.ylabel('Number of Patients')
 
 plt.tight_layout()
@@ -361,6 +385,20 @@ df[numeric_columns].describe()
 # MAGIC Observations — Numerical data
 # MAGIC
 # MAGIC All six numeric columns have 3,000 complete values (no missing data), and every min/max sits inside the valid ranges from the brief, so there are no impossible values. Age averages about 53 years (median 53, range 18–89) with a wide, even spread across the full adult range (quartiles 35 and 72). Length_of_Stay averages about 15 days (range 1–29) and Blood_Sugar_Levels about 134 (range 51–199) — both spread broadly rather than clustering. Previous_Admissions averages about 2 per patient (range 0–4), meaning most patients have some prior admission history.
+
+# COMMAND ----------
+
+numeric_columns = numerical_columns
+
+df[numeric_columns].hist(
+    figsize=(14, 10),
+    bins=20,
+    edgecolor="black"
+)
+
+plt.suptitle("Figure 2: Distributions of Numeric Patient Variables")
+plt.tight_layout()
+plt.show()
 
 # COMMAND ----------
 
@@ -544,7 +582,7 @@ display(target_correlations.to_frame())
 # ==========================================
 
 # Combine the features and target
-correlation_data = X.copy()
+correlation_data = X[numerical_columns].copy()
 
 correlation_data['Readmission'] = y
 
@@ -559,10 +597,12 @@ sns.heatmap(
     annot=True,
     cmap='coolwarm',
     fmt='.2f',
-    linewidths=0.5
+    linewidths=0.5,
+    vmin=-1,
+    vmax=1
 )
 
-plt.title('Correlation Between Patient Variables')
+plt.title('Figure 3: Correlation heatmap of the numeric features and the encoded Readmission target')
 
 plt.tight_layout()
 plt.show()
@@ -608,6 +648,33 @@ display(
     )
 )
 
+
+# COMMAND ----------
+
+# DBTITLE 1,Readmission rate by admission type
+# ==========================================
+# READMISSION RATE BY ADMISSION TYPE
+# ==========================================
+
+# Percentage of patients readmitted, elective versus emergency
+admission_rate = (
+    df.groupby('Admission Type')['Readmission']
+    .apply(lambda s: (s == 'Yes').mean() * 100)
+)
+
+plt.figure(figsize=(6, 4))
+
+admission_rate.plot(kind='bar', color=['steelblue', 'darkorange'], edgecolor='black')
+
+plt.title('Figure 4: Readmission rate by admission type, elective versus emergency')
+plt.xlabel('Admission type')
+plt.ylabel('Percentage of patients readmitted (%)')
+
+plt.xticks(rotation=0)
+plt.tight_layout()
+plt.show()
+
+display(admission_rate.round(2).to_frame('Readmission rate (%)'))
 
 # COMMAND ----------
 

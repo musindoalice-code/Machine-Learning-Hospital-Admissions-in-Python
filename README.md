@@ -267,18 +267,20 @@ For this project, recall and F1-score were particularly important because a mode
 
 The following table presents the results from the ten model experiments.
 
-| Model | Experiment | Accuracy | Precision | Recall | F1-score | ROC-AUC |
-|---|---|---:|---:|---:|---:|---:|
-| Logistic Regression | Weighted | 49.50% | 28.04% | 47.98% | 35.39% | 0.4924 |
-| Decision Tree | Original | 59.50% | 30.11% | 30.64% | 30.37% | 0.5092 |
-| Decision Tree | Weighted | 60.17% | 30.36% | 29.48% | 29.91% | 0.5104 |
-| KNN | Original | 64.33% | 24.69% | 11.56% | 15.75% | 0.4900 |
-| Gradient Boosting | Original | 71.00% | 42.86% | 1.73% | 3.33% | 0.4869 |
-| Random Forest | Original | 69.50% | 14.29% | 1.16% | 2.14% | 0.4734 |
-| Random Forest | Weighted | 69.83% | 10.00% | 0.58% | 1.09% | 0.4822 |
-| Logistic Regression | Original | 71.17% | 0% | 0% | 0% | 0.4920 |
-| SVC | Original | 71.17% | 0% | 0% | 0% | 0.4794 |
-| Naive Bayes | Original | 71.17% | 0% | 0% | 0% | 0.4885 |
+
+| Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Decision Tree** | 51.3% | 30.0% | 51.4% | 37.9% | 0.541 |
+| **Logistic Regression** | 49.3% | 27.8% | 47.4% | 35.0% | 0.492 |
+| **Tuned Logistic Regression (C=10)** | 49.3% | 27.8% | 47.4% | 35.0% | 0.492 |
+| **Tuned Random Forest (final model)** | 61.0% | 27.7% | 22.0% | 24.5% | 0.465 |
+| **Random Forest** | 59.3% | 25.9% | 22.0% | 23.8% | 0.476 |
+| **K-Nearest Neighbours** | 65.8% | 28.9% | 12.7% | 17.7% | 0.510 |
+| **Gradient Boosting** | 71.0% | 42.9% | 1.7% | 3.3% | 0.487 |
+| **Dummy (most_frequent)** | 71.2% | 0% | 0% | 0% | 0.500 |
+| **Support Vector Classifier** | 71.2% | 0% | 0% | 0% | 0.509 |
+| **Naive Bayes** | 71.2% | 0% | 0% | 0% | 0.489 |
+
 
 ## 7. Key Findings
 

@@ -2,6 +2,8 @@
 
 ## Machine Learning Classification Project | Healthcare Analytics
 
+python machine-learning *healthcare-analytics *data-analytics classification *scikit-learn *pandas exploratory-*data-analysis *databricks *predictive-analytics
+
 ## 1. Project Overview
 
 Hospital readmissions are an important consideration in healthcare because they can affect patient outcomes, hospital capacity and the cost of providing care.

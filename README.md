@@ -119,11 +119,17 @@ This helped me investigate how the available features related to one another and
 
 ### Stage 5: Training and Testing
 
-I separated the data into training and testing sets.
+Training, Testing and Feature Scaling
 
-The training dataset was used to fit the models, while the testing dataset was reserved for evaluating their performance on unseen records.
+I divided the dataset into training and testing sets using an 80:20 split, resulting in 2,400 training records and 600 testing records.
 
-I also applied feature scaling. The scaler was fitted using the training data and then applied to the testing data to avoid data leakage.
+I used stratified sampling (stratify=y) to maintain the original distribution of the readmission outcome in both datasets.
+
+The training data contained approximately 71.13% non-readmission cases and 28.87% readmission cases. The testing data contained approximately 71.17% non-readmission cases and 28.83% readmission cases.
+
+I then applied StandardScaler to standardise the numerical features. The scaler was fitted on the training data and subsequently used to transform the testing data.
+
+This approach prevented information from the testing dataset from influencing the scaling process and helped avoid data leakage during preprocessing.
 
 ### Stage 6: Machine Learning
 

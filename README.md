@@ -4,44 +4,49 @@
 
 ## 1. Project Overview
 
-Healthcare providers need reliable information to understand patient outcomes and identify areas where additional attention may be required.
+Hospital readmissions are an important consideration in healthcare because they can affect patient recovery, hospital resources and continuity of care.
 
-For this project, I explored how machine learning could be used to predict hospital readmission using patient and admission information.
+In this project, I explored whether patient and admission information could be used to predict hospital readmission using machine learning.
 
-The aim was to investigate whether patterns in the available data could help distinguish between patients who were readmitted and those who were not.
+I worked through the process of understanding the dataset, preparing the information, exploring patterns, developing classification models and evaluating their performance.
 
-I approached the project by first understanding the dataset, exploring the information it contained, preparing the variables and developing different classification models. I then compared their performance and investigated ways to improve the results.
+An important part of the project was investigating why some models achieved relatively high accuracy but failed to identify patients who were actually readmitted.
 
-The project gave me an opportunity to apply Python and machine learning techniques to a healthcare-related problem while learning how to interpret model performance critically.
+I then tested class weighting to investigate whether the models could improve their ability to identify readmission cases.
 
 ## 2. Business Problem
 
-Hospital readmissions are an important healthcare consideration because they can affect patient recovery, healthcare resources and the continuity of care.
+The project was built around the following question:
 
-The question I wanted to investigate was:
+**Can patient information be used to predict whether a patient will be readmitted to hospital?**
 
-**Can patient and admission information be used to predict whether a patient will be readmitted to hospital?**
+The analysis considered variables such as:
 
-The analysis focused on exploring whether variables such as length of stay, admission type, number of diagnoses, blood pressure, blood sugar levels and previous admissions could provide useful information for predicting readmission.
+- Age and gender.
+- Admission type.
+- Length of hospital stay.
+- Number of diagnoses.
+- Blood pressure.
+- Blood sugar levels.
+- Previous admissions.
+
+The objective was to investigate whether these variables contained useful patterns for predicting readmission.
 
 ## 3. Project Objectives
 
-The main objectives were to:
-
-- Understand the structure and quality of the patient dataset.
-- Explore the distribution of patient and admission information.
-- Investigate the relationship between available features and readmission.
-- Prepare the dataset for machine learning.
-- Develop and compare different classification algorithms.
-- Evaluate model performance using multiple classification metrics.
-- Investigate the effect of class imbalance on model predictions.
-- Test whether class weighting could improve the identification of readmitted patients.
+- Inspect and understand the dataset.
+- Investigate data quality and distributions.
+- Explore relationships between patient variables.
+- Prepare the data for machine learning.
+- Develop and compare classification algorithms.
+- Evaluate models using multiple performance measures.
+- Investigate the effect of class imbalance.
+- Test whether class weighting improves readmission detection.
+- Explain the findings and limitations.
 
 ## 4. Dataset Description
 
 The project uses a synthetic patient readmission dataset containing 3,000 records and 10 columns.
-
-The dataset includes:
 
 | Variable | Description |
 |---|---|
@@ -49,91 +54,94 @@ The dataset includes:
 | Age | Patient age |
 | Gender | Patient gender |
 | Admission Type | Type of hospital admission |
-| Length of Stay | Number of days spent in hospital |
-| Number of Diagnoses | Number of recorded diagnoses |
+| Length of Stay | Number of days in hospital |
+| Number of Diagnoses | Recorded diagnoses |
 | Blood Pressure | Recorded blood pressure |
 | Blood Sugar Levels | Recorded blood sugar level |
-| Previous Admissions | Number of previous admissions |
-| Readmission | Patient readmission outcome |
+| Previous Admissions | Previous hospital admissions |
+| Readmission | Readmission outcome |
 
-The target variable was `Readmission`, with two possible outcomes:
+The target variable was encoded as:
 
 - 0 = Not readmitted
 - 1 = Readmitted
 
+The initial dataset inspection reported no missing values.
+
 ### Readmission Distribution
 
-During exploratory analysis, I examined the distribution of the target variable.
+I examined the target variable to understand the balance between the two outcomes.
 
-| Outcome | Patients | Percentage |
+| Outcome | Number of patients | Percentage |
 |---|---:|---:|
 | Not readmitted | 2,134 | 71.13% |
 | Readmitted | 866 | 28.87% |
 | **Total** | **3,000** | **100%** |
 
-This showed that the dataset contained more non-readmission cases than readmission cases.
-
-I considered this imbalance when interpreting the model evaluation results.
+The dataset contained more non-readmission cases than readmission cases. This was important when interpreting the model results.
 
 ## 5. Tools and Technologies
 
-The following tools and libraries were used:
-
-- Python – Data analysis and machine learning.
-- Pandas – Data manipulation and preparation.
-- NumPy – Numerical operations.
-- Matplotlib – Data visualisation.
-- Seaborn – Exploratory data visualisation.
-- Scikit-learn – Machine learning and model evaluation.
-- Databricks / Jupyter Notebook – Development and execution environment.
+- Python
+- Pandas
+- NumPy
+- Matplotlib
+- Seaborn
+- Scikit-learn
+- Databricks / Jupyter Notebook
 
 ## 6. Project Methodology
 
-I followed a structured process to move from the original dataset to model evaluation.
-
 ### Stage 1: Data Loading and Inspection
 
-I loaded the dataset using Pandas and examined its dimensions, column names, data types and general structure.
+I loaded the dataset using Pandas and inspected its dimensions, column names, data types and overall structure.
 
-I also checked for missing values and duplicates to understand the quality of the available information.
+I also checked for missing values and duplicates to understand the quality of the available data.
 
 ### Stage 2: Exploratory Data Analysis
 
-I explored the dataset to understand the distribution of patient information and readmission outcomes.
+I explored the patient information and readmission outcomes using descriptive statistics and visualisations.
 
-Visualisations were used to examine the available variables and identify patterns that could be investigated further.
+This helped me understand the distribution of the variables and identify areas that required further investigation.
 
 ### Stage 3: Data Preparation
 
-I prepared the dataset for modelling by converting categorical information into numerical representations.
+I prepared the dataset for modelling by encoding categorical information and converting the target variable into numerical values.
 
-I also removed Patient ID because it is an identifier rather than a meaningful predictive feature.
+Patient ID was removed because it serves as a record identifier rather than a meaningful predictive feature.
 
-The target variable was encoded as a binary outcome, with 0 representing no readmission and 1 representing readmission.
+The modelling dataset contained eight features.
 
-### Stage 4: Correlation Analysis
+### Stage 4: Training and Testing Split
 
-I used correlation analysis and visualisations to examine relationships between numerical variables.
+I divided the dataset into training and testing sets using an 80:20 split.
 
-This helped me investigate how the available features related to one another and the target variable.
+- Training records: 2,400
+- Testing records: 600
 
-### Stage 5: Training and Testing
+I used stratified sampling (`stratify=y`) to maintain the distribution of readmission outcomes in both datasets.
 
-Training, Testing and Feature Scaling
+The training distribution was:
 
-I divided the dataset into training and testing sets using an 80:20 split, resulting in 2,400 training records and 600 testing records.
+- Not readmitted: 71.125%
+- Readmitted: 28.875%
 
-I used stratified sampling (stratify=y) to maintain the original distribution of the readmission outcome in both datasets.
+The testing distribution was:
 
-The training data contained approximately 71.13% non-readmission cases and 28.87% readmission cases. The testing data contained approximately 71.17% non-readmission cases and 28.83% readmission cases.
+- Not readmitted: 71.17%
+- Readmitted: 28.83%
 
-I then applied StandardScaler to standardise the numerical features. The scaler was fitted on the training data and subsequently used to transform the testing data.
+### Stage 5: Feature Scaling
 
-This approach prevented information from the testing dataset from influencing the scaling process and helped avoid data leakage during preprocessing.
+I used StandardScaler to standardise the modelling features.
 
-### Stage 6: Machine Learning
+The scaler was fitted on the training data only and then applied to the testing data using the same fitted scaler.
 
-I developed and compared seven classification algorithms:
+This prevented the testing data from influencing the scaling parameters.
+
+### Stage 6: Machine Learning Models
+
+I trained and compared seven classification algorithms:
 
 1. Logistic Regression
 2. Decision Tree
@@ -143,25 +151,34 @@ I developed and compared seven classification algorithms:
 6. Naive Bayes
 7. Gradient Boosting
 
-The objective was to compare how different algorithms performed when predicting patient readmission.
-
 ### Stage 7: Model Evaluation
 
-I evaluated the models using five main performance measures:
+I used the following measures to evaluate the models:
 
 - Accuracy
 - Precision
 - Recall
 - F1-score
 - ROC-AUC
+- Confusion Matrix
 
-I also examined confusion matrices to understand the number of correct and incorrect predictions made by each model.
+I paid particular attention to recall because the project focused on identifying patients who were readmitted.
 
-## 7. Model Evaluation Results
+### Stage 8: Class Weighting Experiment
 
-The initial evaluation revealed that some models achieved relatively high accuracy but struggled to identify patients who were actually readmitted.
+The initial evaluation showed that several models were predicting every patient as not readmitted.
 
-The following table presents the original model results alongside the additional class-weighted experiments.
+I investigated the target distribution and introduced class weighting in three additional experiments:
+
+- Weighted Logistic Regression
+- Weighted Decision Tree
+- Weighted Random Forest
+
+The purpose was to give greater importance to the minority class during model training and investigate whether readmission detection would improve.
+
+## 7. Final Model Comparison
+
+The following table presents the ten model experiments completed.
 
 | Model | Experiment | Accuracy | Precision | Recall | F1-score | ROC-AUC |
 |---|---|---:|---:|---:|---:|---:|
@@ -176,34 +193,34 @@ The following table presents the original model results alongside the additional
 | Support Vector Classifier | Original | 71.17% | 0% | 0% | 0% | 0.4794 |
 | Naive Bayes | Original | 71.17% | 0% | 0% | 0% | 0.4885 |
 
-*Results are based on the model evaluation outputs from the project.*
+*Results are from the consolidated model evaluation output. Metrics are rounded to two decimal places, except ROC-AUC.*
 
 ## 8. Key Findings
 
-### Finding 1: Accuracy alone did not provide a complete picture
+### Finding 1: Accuracy alone was misleading
 
-Some models achieved approximately 71% accuracy but recorded zero recall.
+Three original models achieved 71.17% accuracy but recorded zero precision, recall and F1-score.
 
-Further investigation showed that Logistic Regression, Support Vector Classifier and Naive Bayes predicted every patient in the test dataset as not readmitted.
+Further investigation showed that Logistic Regression, Support Vector Classifier and Naive Bayes predicted all 600 testing records as not readmitted.
 
-This helped me understand why accuracy alone can be misleading when working with imbalanced classification problems.
+The test dataset actually contained 173 readmission cases.
 
-### Finding 2: The Decision Tree performed best among the original models
+This demonstrated why accuracy alone was not sufficient for evaluating the models.
 
-The original Decision Tree achieved:
+### Finding 2: The original Decision Tree performed best among the original models
 
-- Accuracy: 59.50%
-- Precision: 30.11%
-- Recall: 30.64%
-- F1-score: 30.37%
+The original Decision Tree achieved an F1-score of 30.37% and recall of 30.64%.
 
-It performed better than the other original models based on F1-score.
+Its confusion matrix showed:
 
-However, it still missed a considerable number of actual readmission cases.
+- True negatives: 304
+- False positives: 123
+- False negatives: 120
+- True positives: 53
+
+The model correctly identified 53 of the 173 actual readmission cases.
 
 ### Finding 3: Class weighting improved Logistic Regression recall
-
-I conducted an additional experiment using class weighting to give greater importance to the minority class during model training.
 
 The weighted Logistic Regression achieved:
 
@@ -213,95 +230,30 @@ The weighted Logistic Regression achieved:
 - F1-score: 35.39%
 - ROC-AUC: 0.4924
 
-Recall increased from 0% in the original Logistic Regression model to 47.98%.
+Compared with the original Logistic Regression, recall increased from 0% to 47.98%.
 
-This showed that the model identified more actual readmission cases after class weighting was introduced.
+This showed that class weighting helped the model identify more readmission cases.
 
-However, accuracy decreased and ROC-AUC remained close to 0.50, indicating that the model still had significant limitations.
+However, accuracy decreased and ROC-AUC remained close to 0.50.
 
-### Finding 4: Model performance still needs improvement
+### Finding 4: The improvement was not sufficient
 
-Although class weighting improved some of the evaluation measures, none of the models demonstrated strong overall predictive performance.
+The weighted Logistic Regression produced the highest F1-score among the ten experiments.
 
-The results showed that additional investigation and model optimisation would be necessary before considering practical application.
+However, the results still showed limited predictive performance.
+
+The ROC-AUC results across all ten experiments remained close to 0.50, indicating weak discrimination between the two outcomes.
 
 ## 9. Final Model Selection
 
-Based on the experiments conducted, the weighted Logistic Regression achieved the highest F1-score of 35.39%.
+I selected Weighted Logistic Regression as the strongest experimental candidate based on its F1-score of 35.39%.
 
-I selected it as the strongest experimental candidate because it provided a better balance between precision and recall than the other models evaluated.
+It also achieved the highest recall of the ten experiments, at 47.98%.
 
-However, its ROC-AUC of 0.4924 indicated that its ability to distinguish between readmission and non-readmission cases remained limited.
+However, its accuracy of 49.50% and ROC-AUC of 0.4924 show that its overall predictive performance remains limited.
 
-For this reason, the model should be viewed as an experimental result rather than a reliable healthcare prediction solution.
+The model should therefore not be considered a reliable or production-ready healthcare prediction solution.
 
 ## 10. Limitations
 
-There are several limitations to consider:
-
-- The dataset is synthetic and does not represent independently validated hospital records.
-- The models showed limited ability to distinguish between readmission outcomes.
-- Class imbalance affected the initial prediction results.
-- Class weighting improved recall but did not produce strong overall predictive performance.
-- Further feature investigation and model optimisation are required.
-- The models have not been validated for real-world clinical use.
-
-The predictions should not be used to make clinical decisions or replace professional medical judgement.
-
-## 11. Future Improvements
-
-If I continue developing this project, I would focus on:
-
-- Investigating the predictive value of individual features.
-- Examining possible relationships and interactions between variables.
-- Testing different classification thresholds using validation data.
-- Applying cross-validation for more reliable model comparisons.
-- Investigating additional class imbalance techniques.
-- Improving model interpretability.
-- Testing the approach on independent, appropriately approved real-world data.
-- Working with healthcare professionals to assess whether the approach has practical value.
-
-## 12. What I Learned
-
-This project helped me develop practical experience in applying machine learning to a healthcare-related problem.
-
-I gained experience in:
-
-- Loading and inspecting structured datasets.
-- Data cleaning and preparation using Pandas.
-- Exploratory data analysis and visualisation.
-- Categorical encoding and feature scaling.
-- Training different classification algorithms.
-- Evaluating models using classification metrics.
-- Understanding confusion matrices.
-- Investigating class imbalance.
-- Comparing original and class-weighted models.
-- Interpreting results and identifying model limitations.
-
-One of my biggest takeaways was that developing a machine learning model is not simply about achieving the highest accuracy.
-
-It is also about understanding the problem, choosing appropriate evaluation measures, investigating unexpected results and being honest about what the model can and cannot do.
-
-## 13. Conclusion
-
-This project gave me an opportunity to work through a complete machine learning workflow using a healthcare-related dataset.
-
-I started by exploring patient information and understanding the readmission outcome. I then prepared the data, trained seven classification algorithms and compared their performance.
-
-When the initial results showed that several models were failing to identify readmission cases, I investigated the target distribution and tested class weighting as an improvement.
-
-Although the weighted Logistic Regression improved recall, the overall results showed that more work is needed before the model could be considered useful for practical prediction.
-
-The experience strengthened my understanding of Python, exploratory data analysis, classification modelling and model evaluation.
-
-Most importantly, it taught me to look beyond model scores and use the available evidence to explain analytical findings and recommend improvements.
-
----
-
-**Project:** Patient Readmission Prediction
-
-**Category:** Healthcare Analytics / Machine Learning
-
-**Primary tools:** Python, Pandas, NumPy, Matplotlib, Seaborn and Scikit-learn
-
-**Key skills demonstrated:** Data Preparation, Exploratory Data Analysis, Feature Engineering, Classification, Model Evaluation and Analytical Interpretation.
+- The dataset is synthetic and does not
